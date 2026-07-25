@@ -5,6 +5,7 @@
     state: stopped
     daemon_reload: false
     enabled: false
+  ignore_errors: true
 
 - name: Check /etc/resolv.conf is linked to anotther place or not
   ansible.builtin.stat:

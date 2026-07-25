@@ -4,7 +4,7 @@ services:
     container_name: 9router
     restart: always
     ports:
-      - "10.83.0.221:20128:20128"
+      - "{{netbird_ipv4}}:20128:20128"
     volumes:
       - ./data:/app/data
     env_file: .env  
@@ -27,7 +27,7 @@ services:
     image: docker.io/searxng/searxng:latest
     restart: always
     ports:
-      - "10.83.0.221:8080:8080"
+      - "{{netbird_ipv4}}:8080:8080"
     env_file: .env.searxng
     volumes:
       - ./searxng-config/:/etc/searxng/:Z
@@ -42,18 +42,6 @@ services:
     restart: always
     volumes:
       - ./valkey-data:/data/      
-    networks:
-      - router9_net
-
-  litestream:
-    image: litestream/litestream:latest
-    container_name: 9router_litestream
-    user: "1000:1000"
-    restart: always
-    volumes:
-      - ./data:/app/data
-      - ./litestream.yml:/etc/litestream.yml:ro
-    command: replicate -config /etc/litestream.yml
     networks:
       - router9_net
 

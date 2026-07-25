@@ -1,0 +1,29 @@
+#!/bin/bash
+set -e
+
+BACKUP_DIR="/tmp/db_backups"
+mkdir -p "$BACKUP_DIR"
+
+echo "[$(date)] Starting backup process..."
+
+# 3x-ui backup
+if [ -f "/opt/3x-ui/db/x-ui.db" ]; then
+    echo "[$(date)] Backing up 3x-ui..."
+    sqlite3 /opt/3x-ui/db/x-ui.db ".backup '$BACKUP_DIR/x-ui.db'"
+    rclone copy "$BACKUP_DIR/x-ui.db" arvancloud_s3:{{ vault_s3_backup.bucket_name }}/3x-ui/
+    echo "[$(date)] 3x-ui backup completed."
+else
+    echo "[$(date)] 3x-ui database not found."
+fi
+
+# 9router backup
+if [ -f "/opt/9router/data/db/data.sqlite" ]; then
+    echo "[$(date)] Backing up 9router..."
+    sqlite3 /opt/9router/data/db/data.sqlite ".backup '$BACKUP_DIR/data.sqlite'"
+    rclone copy "$BACKUP_DIR/data.sqlite" arvancloud_s3:{{ vault_s3_backup.bucket_name }}/9router/9router.db
+    echo "[$(date)] 9router backup completed."
+else
+    echo "[$(date)] 9router database not found."
+fi
+
+echo "[$(date)] Backup process finished successfully."

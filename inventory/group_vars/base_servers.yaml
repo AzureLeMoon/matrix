@@ -15,3 +15,7 @@ netbird_encryption_key: "{{ vault_netbird.encryption_key }}"
 
 # [ 9Router ]
 router_domain: "9router.{{netbird_proxy_domain}}"
+
+# [ 3x-ui]
+panel_port: 8384
+sub_port: 8385

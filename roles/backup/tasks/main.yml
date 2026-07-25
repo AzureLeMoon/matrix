@@ -1,0 +1,24 @@
+---
+- name: Create Rclone configuration directory
+  ansible.builtin.file:
+    path: /root/.config/rclone
+    state: directory
+    mode: "0700"
+
+- name: Deploy Rclone configuration
+  ansible.builtin.template:
+    src: rclone.conf.j2
+    dest: /root/.config/rclone/rclone.conf
+    mode: "0600"
+
+- name: Deploy backup script
+  ansible.builtin.template:
+    src: backup.sh.j2
+    dest: /opt/backup.sh
+    mode: "0755"
+
+- name: Setup backup cron job
+  ansible.builtin.cron:
+    name: "SQLite S3 Backup"
+    minute: "*/15"
+    job: "/opt/backup.sh >> /var/log/backup.log 2>&1"

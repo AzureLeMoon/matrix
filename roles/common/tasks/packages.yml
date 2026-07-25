@@ -19,6 +19,9 @@
       - iperf3
       - zram-tools
       - jq
+      - ethtool
+      - rclone
+      - sqlite3
     state: present
 
 - name: Disable MOTD banner
