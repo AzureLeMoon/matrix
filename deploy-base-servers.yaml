@@ -3,13 +3,13 @@
   hosts: base_servers
   become: true
   roles:
-    # - common
-    # - docker
+    - common
+    - docker
     - 3x-ui
     # #- aether
     # #- teamspeak
     # #- netbird
-    # - netbird-client
+    - netbird-client
     # - sniproxy
     - 9router
     - backup

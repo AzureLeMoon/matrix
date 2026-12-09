@@ -1,0 +1,57 @@
+---
+- name: Check that the ArvanCloud hostname can use a single IPv4 origin
+  ansible.builtin.assert:
+    that:
+      - _stream_address_records | length <= 1
+      - not _stream_existing_record or _stream_existing_record.type == 'a'
+      - not _stream_existing_record or _stream_existing_origins | length <= 1
+    fail_msg: >-
+      {{ _stream_origin.domain }} has conflicting DNS records or multiple origins.
+      Choose an unused hostname or configure that hostname manually.
+
+- name: Apply ArvanCloud DNS changes when needed
+  when: >-
+    not _stream_existing_record
+    or not (_stream_existing_record.cloud | default(false) | bool)
+    or _stream_existing_record.upstream_https | default('') != 'http'
+    or _stream_existing_origins | length != 1
+    or _stream_existing_origins[0].ip != stream_public_ip
+    or _stream_existing_origins[0].port | default(0) | int != _stream_origin.port | int
+  block:
+    - name: Create or update the ArvanCloud proxied A record
+      ansible.builtin.uri:
+        url: "{{ _stream_arvan_records_url }}{{ '/' ~ _stream_existing_record.id if _stream_existing_record else '' }}"
+        method: "{{ 'PUT' if _stream_existing_record else 'POST' }}"
+        headers:
+          Authorization: "Apikey {{ stream_arvan_api_key }}"
+          Accept: application/json
+        body_format: json
+        body: >-
+          {{ {
+            'type': 'a',
+            'name': _stream_record_name,
+            'value': [{'ip': stream_public_ip, 'port': _stream_origin.port | int}],
+            'ttl': _stream_existing_record.ttl | default(300, true) | int,
+            'cloud': true,
+            'upstream_https': 'http'
+          } | to_json }}
+        status_code: [200, 201]
+        follow_redirects: none
+      delegate_to: localhost
+      become: false
+      no_log: true
+      register: _stream_arvan_write
+      changed_when: _stream_arvan_write.status | default(-1) in [200, 201]
+      failed_when: false
+
+    - name: Report an unsuccessful ArvanCloud DNS write
+      ansible.builtin.fail:
+        msg: >-
+          ArvanCloud could not {{ 'update' if _stream_existing_record else 'create' }}
+          {{ _stream_origin.domain }} (HTTP {{ _stream_arvan_write.status | default('unavailable') }},
+          request ID {{ _stream_arvan_write.x_request_id | default('unavailable') }}).
+          {{ _stream_arvan_write.json.message | default(_stream_arvan_write.msg | default('No response detail.'))
+             | string | replace(stream_arvan_api_key, '[redacted]') }}
+          {{ _stream_arvan_write.json.errors | default({}) | to_json | replace(stream_arvan_api_key, '[redacted]')
+             if _stream_arvan_write.json.errors is defined else '' }}
+      when: _stream_arvan_write.status | default(-1) not in [200, 201]

@@ -1,0 +1,42 @@
+---
+- name: Verify the launcher and VDO.Ninja from the host
+  ansible.builtin.uri:
+    url: "http://{{ _stream_origin_probe_ip }}:{{ stream_web_port }}{{ item }}"
+    status_code: 200
+    follow_redirects: none
+    use_proxy: false
+  loop: ["/", "/vdo/", "/vdo/main.js"]
+  vars:
+    _stream_origin_probe_ip: "{{ '127.0.0.1' if stream_origin_bind_ip == '0.0.0.0' else stream_origin_bind_ip }}"
+
+- name: Verify WHIP and WHEP signaling from the host
+  ansible.builtin.uri:
+    url: "http://{{ _stream_origin_probe_ip }}:{{ stream_media_http_port }}/stream-healthcheck/{{ item }}"
+    method: OPTIONS
+    status_code: 204
+    follow_redirects: none
+    use_proxy: false
+  loop: [whip, whep]
+  vars:
+    _stream_origin_probe_ip: "{{ '127.0.0.1' if stream_origin_bind_ip == '0.0.0.0' else stream_origin_bind_ip }}"
+  register: _stream_origin_signal
+  until: _stream_origin_signal.status == 204
+  retries: 5
+  delay: 2
+
+- name: Verify Docker published both WebRTC ICE transports
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - port
+      - "--protocol={{ item }}"
+      - mediamtx
+      - "{{ stream_media_ice_port | string }}"
+    chdir: "{{ stream_base_dir }}"
+  loop: [udp, tcp]
+  register: _stream_ice_binding
+  changed_when: false
+  failed_when: >-
+    _stream_ice_binding.rc != 0
+    or '0.0.0.0:' ~ (stream_media_ice_port | string) not in _stream_ice_binding.stdout_lines

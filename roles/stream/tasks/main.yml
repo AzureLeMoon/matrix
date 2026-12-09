@@ -1,0 +1,112 @@
+---
+- name: Validate stream deployment settings
+  ansible.builtin.assert:
+    that:
+      - stream_base_dir is match('^/[^/]')
+      - stream_domain is match(_stream_domain_pattern)
+      - stream_media_domain is match(_stream_domain_pattern)
+      - stream_domain != stream_media_domain
+      - stream_public_ip is match(_stream_ipv4_pattern)
+      - stream_public_ip != '0.0.0.0'
+      - stream_origin_bind_ip is match(_stream_ipv4_pattern)
+    fail_msg: >-
+      Set distinct stream_domain and stream_media_domain hostnames and a stream_public_ip
+      reachable by browsers (defaults to the inventory SSH address).
+  vars:
+    _stream_domain_pattern: '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$'
+    _stream_ipv4_octet: '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
+    _stream_ipv4_pattern: '^{{ _stream_ipv4_octet }}(?:\.{{ _stream_ipv4_octet }}){3}$'
+
+- name: Validate stream ports
+  ansible.builtin.assert:
+    that:
+      - stream_web_port | string is match('^[1-9][0-9]{0,4}$')
+      - stream_media_http_port | string is match('^[1-9][0-9]{0,4}$')
+      - stream_media_ice_port | string is match('^[1-9][0-9]{0,4}$')
+      - _stream_ports | max <= 65535
+      - _stream_ports | unique | length == 3
+    fail_msg: Stream HTTP and ICE ports must be distinct integers between 1 and 65535.
+  vars:
+    _stream_ports: "{{ [stream_web_port, stream_media_http_port, stream_media_ice_port] | map('int') | list }}"
+
+- name: Validate ArvanCloud settings
+  ansible.builtin.assert:
+    that:
+      - stream_arvan_zone | length > 0
+      - stream_domain.endswith('.' ~ stream_arvan_zone)
+      - stream_media_domain.endswith('.' ~ stream_arvan_zone)
+      - stream_arvan_api_key | length > 0
+    fail_msg: Both hostnames must be in stream_arvan_zone; configure an ArvanCloud API key.
+  when: stream_manage_arvan_dns | bool
+
+- name: Install Git for the VDO.Ninja checkout
+  ansible.builtin.apt:
+    name: git
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create stream stack directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ stream_base_dir }}"
+    - "{{ stream_base_dir }}/launcher"
+
+- name: Fetch the pinned VDO.Ninja frontend
+  ansible.builtin.git:
+    repo: "{{ stream_vdo_repo }}"
+    version: "{{ stream_vdo_version }}"
+    dest: "{{ stream_base_dir }}/vdo.ninja"
+    depth: 1
+
+- name: Render stream stack files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ stream_base_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - mediamtx.yml
+    - nginx.conf
+    - launcher/index.html
+    - docker-compose.yml
+
+- name: Deploy and wait for the stream stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ stream_base_dir }}"
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 60
+  when: not ansible_check_mode
+
+# - name: Configure the host firewall for direct ICE traffic
+#   ansible.builtin.import_tasks: firewall.yml
+#   when: stream_manage_firewall | bool
+
+- name: Verify the stream origins and MediaMTX listeners
+  ansible.builtin.import_tasks: verify_origin.yml
+  when: not ansible_check_mode
+
+- name: Configure ArvanCloud DNS and HTTP origins
+  ansible.builtin.import_tasks: arvan.yml
+  when: stream_manage_arvan_dns | bool and not ansible_check_mode
+  vars:
+    _stream_arvan_records_url: "https://napi.arvancloud.ir/cdn/4.0/domains/{{ stream_arvan_zone }}/dns-records"
+
+- name: Verify the public stream endpoints
+  ansible.builtin.import_tasks: verify_public.yml
+  when: stream_verify_public | bool and not ansible_check_mode
+
+- name: Show stream stack URLs
+  ansible.builtin.debug:
+    msg:
+      - "Launcher: https://{{ stream_domain }}/"
+      - "Watch page: https://{{ stream_media_domain }}/<stream-name>/"
+      - "WebRTC media: {{ stream_public_ip }}:{{ stream_media_ice_port }} (UDP and TCP)"

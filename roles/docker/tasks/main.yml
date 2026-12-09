@@ -81,3 +81,6 @@
     - docker_registry_auth.username | length > 0
     - docker_registry_auth.password | length > 0
   tags: [docker, config]
+
+- name: flush handlers
+  ansible.builtin.meta: flush_handlers

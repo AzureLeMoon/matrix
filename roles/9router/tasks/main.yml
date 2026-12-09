@@ -14,6 +14,61 @@
     netbird_ipv4: "{{ wt0_ipv4_raw.stdout }}"
     netbird_ipv6: "{{ wt0_ipv6_raw.stdout }}"
 
+- name: Fetch existing ArvanCloud DNS records
+  ansible.builtin.uri:
+    url: "https://napi.arvancloud.ir/cdn/4.0/domains/{{ domain.base }}/dns-records"
+    method: GET
+    headers:
+      Authorization: "Apikey {{ vault_infra.arvancloud_api_key }}"
+  register: arvan_dns_records
+  ignore_errors: true
+  delegate_to: 127.0.0.1
+
+- name: Parse existing ArvanCloud DNS records
+  ansible.builtin.set_fact:
+    router_record: "{{ (arvan_dns_records.json.data | default([])) | selectattr('name', 'equalto', '9router') | list | first | default({}) }}"
+    searxng_record: "{{ (arvan_dns_records.json.data | default([])) | selectattr('name', 'equalto', 'searxng') | list | first | default({}) }}"
+
+
+- name: Create or update ArvanCloud DNS record for 9router
+  ansible.builtin.uri:
+    url: "https://napi.arvancloud.ir/cdn/4.0/domains/{{ domain.base }}/dns-records{{ '/' ~ router_record.id if router_record else '' }}"
+    method: "{{ 'PUT' if router_record else 'POST' }}"
+    headers:
+      Authorization: "Apikey {{ vault_infra.arvancloud_api_key }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      type: "a"
+      name: "9router"
+      value:
+        - ip: "{{ netbird_ipv4 }}"
+      cloud: false
+    status_code: [200, 201]
+    follow_redirects: "all"
+  delegate_to: 127.0.0.1
+  when: not router_record or (router_record.value is defined and router_record.value | length > 0 and router_record.value[0].ip != netbird_ipv4)
+
+- name: Create or update ArvanCloud DNS record for searxng
+  ansible.builtin.uri:
+    url: "https://napi.arvancloud.ir/cdn/4.0/domains/{{ domain.base }}/dns-records{{ '/' ~ searxng_record.id if searxng_record else '' }}"
+    method: "{{ 'PUT' if router_record else 'POST' }}"
+    headers:
+      Authorization: "Apikey {{ vault_infra.arvancloud_api_key }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      type: "a"
+      name: "searxng"
+      value:
+        - ip: "{{ netbird_ipv4 }}"
+      cloud: false
+    status_code: [200, 201]
+    follow_redirects: "all"
+  delegate_to: 127.0.0.1
+  when: not searxng_record or (searxng_record.value is defined and searxng_record.value | length > 0 and searxng_record.value[0].ip != netbird_ipv4)
+
+
 - name: Create 9router directory
   ansible.builtin.file:
     path: /opt/9router
@@ -60,7 +115,13 @@
   ansible.builtin.template:
     src: .env.searxng.j2
     dest: /opt/9router/.env.searxng
-    mode: "0644"    
+    mode: "0644"
+
+- name: Copy searxng settings.yml
+  ansible.builtin.template:
+    src: settings.yml.j2
+    dest: /opt/9router/searxng-config/settings.yml
+    mode: "0644"
 
 - name: Start 9router via docker compose
   community.docker.docker_compose_v2:

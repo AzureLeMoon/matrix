@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stream Stack</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      background: #10131c;
+      color: #eef0ff;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 1.25rem; }
+    main { width: min(100%, 32rem); padding: 1.75rem; background: #1b2030; border-radius: 1rem; }
+    h1 { margin: 0; }
+    p { color: #c1c9df; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input, select, button { font: inherit; border-radius: .5rem; padding: .6rem .75rem; }
+    input, select { width: 100%; margin-top: .35rem; background: #10131c; border: 1px solid #68748e; color: inherit; }
+    .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.25rem; }
+    button { border: 1px solid #68748e; background: #282f43; color: inherit; cursor: pointer; }
+    button[type="submit"] { background: #98aeff; border-color: #98aeff; color: #10131c; font-weight: 700; }
+    :focus-visible { outline: 2px solid #c0cbff; outline-offset: 3px; }
+    #status { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Stream Stack</h1>
+    <p>Share your screen or watch a stream. Use the same stream name on both devices.</p>
+    <p>To publish, click Start Streaming, then Select Screen to Share on the next page.</p>
+    <p>Watch opens the MediaMTX player. Use its volume control to turn on audio.</p>
+    <form id="launcher">
+      <label for="stream-name">Stream name</label>
+      <input id="stream-name" type="text" maxlength="64" required
+             placeholder="game-night" autocomplete="off" spellcheck="false">
+      <label for="quality">Streaming quality</label>
+      <select id="quality">
+        <option value="default">1080p 60 fps — 8 Mbps (Default)</option>
+        <option value="high">1440p/Source 60 fps — 12 Mbps (High)</option>
+        <option value="low">720p 60 fps — 4 Mbps (Low Bandwidth)</option>
+      </select>
+      <div class="actions">
+        <button type="submit">Start Streaming</button>
+        <button type="button" id="watch">Watch Stream</button>
+        <button type="button" id="copy">Copy Watch Link</button>
+      </div>
+      <p id="status" role="status"></p>
+      <input id="watch-link" aria-label="Watch link" type="text" readonly hidden>
+    </form>
+  </main>
+  <script>
+    const MEDIA_DOMAIN = {{ stream_media_domain | to_json }};
+    const STREAM_DOMAIN = {{ stream_domain | to_json }};
+    const MEDIA_HOST = `${MEDIA_DOMAIN}:443`;
+    const STORAGE_KEY = "stream-stack.name";
+    const QUALITY = {
+      default: { resolution: "0", bitrate: "8000" },
+      high: { resolution: "-1", bitrate: "12000" },
+      low: { resolution: "1", bitrate: "4000" },
+    };
+
+    const form = document.getElementById("launcher");
+    const nameInput = document.getElementById("stream-name");
+    const quality = document.getElementById("quality");
+    const status = document.getElementById("status");
+    const watchLink = document.getElementById("watch-link");
+
+    function sanitize(name) {
+      return name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "").slice(0, 64);
+    }
+
+    try { nameInput.value = sanitize(localStorage.getItem(STORAGE_KEY) || ""); } catch {}
+
+    function streamName() {
+      nameInput.value = sanitize(nameInput.value);
+      if (!nameInput.reportValidity()) return "";
+      try { localStorage.setItem(STORAGE_KEY, nameInput.value); } catch {}
+      return nameInput.value;
+    }
+
+    function vdoUrl(params) {
+      const url = new URL("/vdo/", `https://${STREAM_DOMAIN}`);
+      url.search = new URLSearchParams(params);
+      return url.href;
+    }
+
+    function watchUrl(name) {
+      // The trailing slash lets the player resolve its reader.js and WHEP endpoint.
+      return new URL(`/${encodeURIComponent(name)}/`, `https://${MEDIA_DOMAIN}`).href;
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = streamName();
+      if (!name) return;
+      const preset = QUALITY[quality.value];
+      location.assign(vdoUrl({
+        push: name,
+        mediamtx: MEDIA_HOST,
+        mediamtxnoscreen: "",
+        // The screen picker requires a click on the VDO.Ninja page after navigation.
+        screenshare: "",
+        screensharequality: preset.resolution,
+        screensharefps: "60",
+        screensharebitrate: preset.bitrate,
+        whipoutvideobitrate: preset.bitrate,
+        whipoutscreensharebitrate: preset.bitrate,
+        screensharecontenthint: "motion",
+        screensharestereo: "",
+        stereo: "3",
+      }));
+    });
+
+    document.getElementById("watch").addEventListener("click", () => {
+      const name = streamName();
+      if (name) location.assign(watchUrl(name));
+    });
+
+    document.getElementById("copy").addEventListener("click", async () => {
+      const name = streamName();
+      if (!name) return;
+      const link = watchUrl(name);
+      try {
+        await navigator.clipboard.writeText(link);
+        watchLink.hidden = true;
+        status.textContent = "Watch link copied.";
+      } catch {
+        watchLink.value = link;
+        watchLink.hidden = false;
+        watchLink.focus();
+        watchLink.select();
+        status.textContent = "Copy the selected watch link.";
+      }
+    });
+  </script>
+</body>
+</html>

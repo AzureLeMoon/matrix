@@ -1,0 +1,38 @@
+---
+- name: Look up existing stream records in ArvanCloud
+  ansible.builtin.uri:
+    url: "{{ _stream_arvan_records_url }}"
+    headers:
+      Authorization: "Apikey {{ stream_arvan_api_key }}"
+      Accept: application/json
+    follow_redirects: none
+  delegate_to: localhost
+  become: false
+  no_log: true
+  register: _stream_arvan_records
+
+- name: Validate ArvanCloud DNS response
+  ansible.builtin.assert:
+    that:
+      - _stream_arvan_records.json.data is sequence
+      - _stream_arvan_records.json.data is not string
+      - _stream_arvan_records.json.data is not mapping
+    fail_msg: ArvanCloud did not return a list of DNS records.
+
+- name: Reconcile the launcher and MediaMTX ArvanCloud records
+  ansible.builtin.include_tasks: arvan_record.yml
+  loop:
+    - domain: "{{ stream_domain }}"
+      port: "{{ stream_web_port }}"
+    - domain: "{{ stream_media_domain }}"
+      port: "{{ stream_media_http_port }}"
+  loop_control:
+    loop_var: _stream_origin
+    label: "{{ _stream_origin.domain }}"
+  vars:
+    _stream_record_name: "{{ _stream_origin.domain | regex_replace('\\.' ~ (stream_arvan_zone | regex_escape) ~ '$', '') }}"
+    _stream_address_records: >-
+      {{ _stream_arvan_records.json.data | selectattr('name', 'equalto', _stream_record_name)
+         | selectattr('type', 'in', ['a', 'aaaa', 'cname', 'aname']) | list }}
+    _stream_existing_record: "{{ _stream_address_records | first | default({}) }}"
+    _stream_existing_origins: "{{ _stream_existing_record.value | default([]) }}"

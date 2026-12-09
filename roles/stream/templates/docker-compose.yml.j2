@@ -1,0 +1,25 @@
+services:
+  mediamtx:
+    image: {{ stream_mediamtx_image | to_json }}
+    restart: unless-stopped
+    ports:
+      - "{{ stream_origin_bind_ip }}:{{ stream_media_http_port }}:8889/tcp"
+      - "0.0.0.0:{{ stream_media_ice_port }}:{{ stream_media_ice_port }}/udp"
+      - "0.0.0.0:{{ stream_media_ice_port }}:{{ stream_media_ice_port }}/tcp"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    labels:
+      # Recreate when Ansible replaces the bind-mounted file.
+      stream.config-sha256: "{{ lookup('ansible.builtin.template', 'mediamtx.yml.j2') | hash('sha256') }}"
+
+  vdo-web:
+    image: {{ stream_nginx_image | to_json }}
+    restart: unless-stopped
+    ports:
+      - "{{ stream_origin_bind_ip }}:{{ stream_web_port }}:80/tcp"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./launcher:/usr/share/nginx/launcher:ro
+      - ./vdo.ninja:/usr/share/nginx/vdo:ro
+    labels:
+      stream.config-sha256: "{{ lookup('ansible.builtin.template', 'nginx.conf.j2') | hash('sha256') }}"

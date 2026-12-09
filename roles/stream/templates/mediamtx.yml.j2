@@ -1,0 +1,28 @@
+logLevel: info
+logDestinations: [stdout]
+
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    permissions:
+      - action: publish
+      - action: read
+
+webrtc: true
+webrtcAddress: ":8889"
+webrtcEncryption: false
+webrtcAllowOrigins: ["*"]
+webrtcLocalUDPAddress: ":{{ stream_media_ice_port }}"
+webrtcLocalTCPAddress: ":{{ stream_media_ice_port }}"
+webrtcIPsFromInterfaces: false
+# The CDN hostname serves HTTPS signaling only. Advertise the origin for ICE.
+webrtcAdditionalHosts: [{{ stream_public_ip | to_json }}]
+
+paths:
+  all_others:

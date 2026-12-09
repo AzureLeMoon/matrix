@@ -1,0 +1,55 @@
+---
+- name: Verify the launcher and VDO.Ninja over ArvanCloud HTTPS
+  ansible.builtin.uri:
+    url: "https://{{ stream_domain }}{{ item }}"
+    status_code: 200
+    follow_redirects: none
+    timeout: 10
+  delegate_to: localhost
+  become: false
+  loop: ["/", "/vdo/", "/vdo/main.js"]
+  register: _stream_public_web
+  until: _stream_public_web.status == 200
+  retries: 5
+  delay: 5
+
+- name: Verify the MediaMTX watch page and its player script over HTTPS
+  ansible.builtin.uri:
+    url: "https://{{ stream_media_domain }}/stream-healthcheck/{{ item.path }}"
+    status_code: 200
+    follow_redirects: none
+    return_content: true
+    timeout: 10
+  delegate_to: localhost
+  become: false
+  loop:
+    - { path: "", expected: 'src="./reader.js"' }
+    - { path: reader.js, expected: "MediaMTXWebRTCReader" }
+  loop_control:
+    label: "/stream-healthcheck/{{ item.path }}"
+  register: _stream_public_player
+  until:
+    - _stream_public_player.status == 200
+    - item.expected in (_stream_public_player.content | default(''))
+  retries: 5
+  delay: 5
+
+- name: Verify cross-origin WHIP and WHEP signaling over ArvanCloud HTTPS
+  ansible.builtin.uri:
+    url: "https://{{ stream_media_domain }}/stream-healthcheck/{{ item }}"
+    method: OPTIONS
+    headers:
+      Origin: "https://{{ stream_domain }}"
+    status_code: 204
+    follow_redirects: none
+    timeout: 10
+  delegate_to: localhost
+  become: false
+  loop: [whip, whep]
+  register: _stream_public_signal
+  until:
+    - _stream_public_signal.status == 204
+    - _stream_public_signal.accept_post | default('') == 'application/sdp'
+    - _stream_public_signal.access_control_allow_origin | default('') in ['*', 'https://' ~ stream_domain]
+  retries: 5
+  delay: 5

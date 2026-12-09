@@ -1,0 +1,27 @@
+---
+stream_base_dir: /opt/stream-stack
+stream_domain: "stream.netetkharabe.ir"
+stream_media_domain: "media.netetkharabe.ir"
+# Use the inventory target's address even when DNS tasks run on localhost.
+stream_public_ip: >-
+  {{ hostvars[inventory_hostname].ansible_host
+     | default(hostvars[inventory_hostname].ansible_ssh_host | default('')) }}
+
+# ArvanCloud connects directly to these HTTP port mappings.
+stream_origin_bind_ip: "0.0.0.0"
+stream_web_port: 8088
+stream_media_http_port: 8889
+stream_media_ice_port: 8189
+
+stream_vdo_repo: https://github.com/steveseguin/vdo.ninja.git
+stream_vdo_version: v30.2
+stream_mediamtx_image: docker.arvancloud.ir/bluenviron/mediamtx:1.22.1
+stream_nginx_image: docker.arvancloud.ir/nginx:1.30-alpine
+
+stream_manage_firewall: true
+stream_firewalld_zone: ""
+
+stream_manage_arvan_dns: true
+stream_arvan_zone: "{{ (domain | default({})).base | default('') }}"
+stream_arvan_api_key: "{{ (vault_infra | default({})).arvancloud_api_key | default('') }}"
+stream_verify_public: true

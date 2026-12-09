@@ -1,0 +1,6 @@
+---
+- name: Deploy the browser streaming stack
+  hosts: stream_servers
+  become: true
+  roles:
+    - stream

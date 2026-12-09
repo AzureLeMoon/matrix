@@ -1,0 +1,12 @@
+# https://docs.searxng.org/admin/settings/settings.html
+use_default_settings: true
+
+server:
+  secret_key: "{{ vault_9router.secret_key }}"
+  image_proxy: true
+
+search:
+  # https://docs.searxng.org/admin/settings/settings_search.html
+  formats:
+    - html
+    - json

@@ -30,7 +30,8 @@
   ansible.builtin.copy:
     src: domainlist.csv
     dest: /opt/sniproxy/domainlist.csv
-    mode: "0644"
+    mode: "0644"  
+  notify: Restart Sniproxy
 
 - name: Copy docker-compose.yml
   ansible.builtin.template:

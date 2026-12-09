@@ -1,0 +1,29 @@
+server {
+    listen 80;
+    server_name _;
+    absolute_redirect off;
+
+    location = / {
+        root /usr/share/nginx/launcher;
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Do not expose Git metadata or other hidden files from the checkout.
+    location ~ (^|/)\. {
+        return 404;
+    }
+
+    location = /vdo {
+        return 301 /vdo/$is_args$args;
+    }
+
+    location /vdo/ {
+        alias /usr/share/nginx/vdo/;
+        index index.html;
+    }
+
+    location / {
+        return 404;
+    }
+}

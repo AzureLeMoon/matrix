@@ -1,4 +1,71 @@
 ---
+# - name: Check HTTP connectivity to Cloudflare and protected sites
+#   ansible.builtin.uri:
+#     # url: "{{ item }}"
+#     method: GET
+#     # Mimic a standard browser to prevent immediate WAF blocks against raw scripts
+#     headers:
+#       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+#     return_content: false
+#     # Accept block/challenge codes so the task does not fail and stop the playbook
+#     status_code: [200, 403, 503]
+#     timeout: 5
+#   register: connectivity_results
+#   loop:
+#     - "https://www.reddit.com"
+#     - "https://www.twitch.tv"
+#     - "https://www.cloudflare.com"
+
+# - name: Report connectivity status for general websites
+#   ansible.builtin.debug:
+#     msg: >-
+#       {{ item.item }} returned HTTP {{ item.status }}.
+#       {% if item.status == 200 %}
+#       [OK]
+#       {% elif item.status == 403 %}
+#       [BLOCKED - Forbidden]
+#       {% elif item.status == 503 %}
+#       [CHALLENGED - Likely CAPTCHA]
+#       {% else %}
+#       [UNKNOWN]
+#       {% endif %}
+#   loop: "{{ connectivity_results.results }}"
+#   loop_control:
+#         label: "{{ item.item }}"
+
+# - name: Check Gemini Web interface for geo-blocking (Stops execution if restricted)
+#   ansible.builtin.uri:
+#     url: "https://gemini.google.com/"
+#     method: GET
+#     headers:
+#       User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+#     return_content: true
+#     follow_redirects: all
+#     # A successful connection to the page is expected
+#     status_code: 200
+#     timeout: 10
+#   register: gemini_web_check
+#   # Fail if the HTTP status is not 200 OR if the HTML contains the restriction message
+#   failed_when: >
+#     gemini_web_check.status != 200 or 
+#     'not available' in gemini_web_check.content | lower or
+#     'unsupported' in gemini_web_check.content | lower
+
+# - name: Check Gemini API for IP blacklisting/location restrictions (Stops execution if restricted)
+#   ansible.builtin.uri:
+#     url: "https://generativelanguage.googleapis.com/v1beta/models"
+#     method: GET
+#     return_content: true
+#     # 401 or 403 is the expected "clean" response when calling the API without a key.
+#     # If the IP is blocked, it will return HTTP 400 with a location error instead.
+#     status_code: [401, 403]
+#     timeout: 5
+#   register: gemini_api_check
+#   # Fail if the API explicitly states the location is unsupported
+#   failed_when: >
+#     gemini_api_check.status not in [401, 403] or
+#     'location is not supported' in gemini_api_check.content | lower
+
 - name: System setup and packages
   ansible.builtin.import_tasks: packages.yml
   tags: [common, packages]

@@ -1,0 +1,39 @@
+---
+- name: Detect active UFW
+  ansible.builtin.command: ufw status
+  environment:
+    LC_ALL: C
+  register: _stream_ufw
+  changed_when: false
+  # A non-UFW host is supported; firewalld or external rules may be in use.
+  failed_when: _stream_ufw.rc != 0 and 'No such file or directory' not in _stream_ufw.msg | default('')
+  check_mode: false
+
+- name: Gather firewall service facts
+  ansible.builtin.service_facts:
+
+- name: Allow direct ICE traffic in UFW
+  community.general.ufw:
+    rule: allow
+    proto: "{{ item }}"
+    port: "{{ stream_media_ice_port | string }}"
+    comment: Stream stack WebRTC ICE
+  loop: [udp, tcp]
+  when: "'Status: active' in _stream_ufw.stdout_lines"
+
+- name: Allow direct ICE traffic in firewalld
+  ansible.posix.firewalld:
+    port: "{{ stream_media_ice_port }}/{{ item }}"
+    zone: "{{ stream_firewalld_zone or omit }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [udp, tcp]
+  when: ansible_facts.services.get('firewalld.service', {}).get('state') == 'running'
+
+- name: Report externally managed firewall
+  ansible.builtin.debug:
+    msg: "No active UFW or firewalld found. Allow {{ stream_media_ice_port }}/udp and /tcp in any external firewall."
+  when:
+    - "'Status: active' not in _stream_ufw.stdout_lines"
+    - ansible_facts.services.get('firewalld.service', {}).get('state') != 'running'

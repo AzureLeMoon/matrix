@@ -22,6 +22,7 @@
       - ethtool
       - rclone
       - sqlite3
+      - cron
     state: present
 
 - name: Disable MOTD banner

@@ -24,10 +24,10 @@
     - { port: "5201", proto: "tcp", comment: "iperf3 TCP" }
     - { port: "5201", proto: "udp", comment: "iperf3 UDP" }
 
-- name: Enable UFW with default deny
+- name: Enable UFW with default allow
   community.general.ufw:
     state: enabled
-    policy: deny
+    policy: allow
 
 # --- 3. Kernel Hardening ---
 - name: Kernel security hardening
